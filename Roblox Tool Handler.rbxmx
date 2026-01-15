@@ -1,0 +1,567 @@
+<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4">
+	<Meta name="ExplicitAutoJoints">true</Meta>
+	<External>null</External>
+	<External>nil</External>
+	<Item class="ModuleScript" referent="RBXB7991072874D4DE8935C46C7D164C01D">
+		<Properties>
+			<Content name="LinkedSource"><null></null></Content>
+			<ProtectedString name="Source"><![CDATA[return {
+	DefaultProfile = "Tools",
+
+	Profiles = {
+		Tools = {
+			-- Animations
+			EquipAnimId = 103332231383271,
+			IdleAnimId  = 97828014983723,
+			EquipSpeed = 1,
+			ReverseUnequip = true,
+
+			-- Sounds
+			SoundScope = "Local",   -- "Global", "Local", or "Both"
+			EquipSoundId = 4549835866,
+			UnequipSoundId = 4549835866,
+			Volume = 0.5,
+
+			-- Only used for Global scope (3D sound)
+			GlobalSoundParent = "HumanoidRootPart", -- or "Head"
+			RollOffMaxDistance = 10,                -- how far people can hear it
+
+			-- Arm aim (R6 only)
+			ArmAimEnabled = true,
+			ArmAimMinAngle = -25, -- degrees (down)
+			ArmAimMaxAngle = 35,  -- degrees (up)
+			ArmAimSensitivity = 0.35, -- degrees per mouse pixel
+			ArmAimSmoothing = 12, -- higher = snappier
+		},
+	}
+}
+]]></ProtectedString>
+			<string name="ScriptGuid">{33BF77C0-1D42-4397-B40C-D54612E53DFC}</string>
+			<BinaryString name="AttributesSerialize"></BinaryString>
+			<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+			<bool name="DefinesCapabilities">false</bool>
+			<string name="Name">HoldFXConfig</string>
+			<int64 name="SourceAssetId">-1</int64>
+			<BinaryString name="Tags"></BinaryString>
+		</Properties>
+	</Item>
+	<Item class="Script" referent="RBXCCF6B9546BB149098D97A498FFDF1CDC">
+		<Properties>
+			<ProtectedString name="Source"><![CDATA[local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Debris = game:GetService("Debris")
+
+local Config = require(ReplicatedStorage:WaitForChild("HoldFXConfig"))
+local hooked = {}
+
+local function numFrom(v)
+	if typeof(v) == "number" then return v end
+	if typeof(v) == "string" then
+		local n = tonumber(v)
+		if n then return n end
+	end
+	return nil
+end
+
+local function getProfile(tool: Tool)
+	local name = tool:GetAttribute("HoldProfile")
+	if typeof(name) ~= "string" then
+		name = Config.DefaultProfile
+	end
+	local profiles = Config.Profiles or {}
+	return profiles[name] or profiles[Config.DefaultProfile] or {}
+end
+
+local function playGlobalSound(plr: Player, tool: Tool, which: "Equip" | "Unequip")
+	local profile = getProfile(tool)
+	if profile.SoundScope ~= "Global" then
+		return
+	end
+
+	local soundIdNum = (which == "Equip") and numFrom(profile.EquipSoundId) or numFrom(profile.UnequipSoundId)
+	if not soundIdNum then return end
+
+	local char = plr.Character
+	if not char then return end
+
+	local parentName = tostring(profile.GlobalSoundParent or "HumanoidRootPart")
+	local parentPart = char:FindFirstChild(parentName)
+
+	if not (parentPart and parentPart:IsA("BasePart")) then
+		parentPart = char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("Head")
+	end
+	if not (parentPart and parentPart:IsA("BasePart")) then return end
+
+	local s = Instance.new("Sound")
+	s.Name = "HoldFX_" .. which
+	s.SoundId = "rbxassetid://" .. tostring(soundIdNum)
+	s.Volume = numFrom(profile.Volume) or 0.7
+	s.RollOffMaxDistance = numFrom(profile.RollOffMaxDistance) or 60
+	s.Looped = false
+	s.Parent = parentPart
+
+	s:Play()
+	Debris:AddItem(s, 5)
+end
+
+local function hookTool(plr: Player, tool: Tool)
+	if hooked[tool] then return end
+	if tool:GetAttribute("HoldFX") ~= true then return end
+	hooked[tool] = true
+
+	tool.Equipped:Connect(function()
+		playGlobalSound(plr, tool, "Equip")
+	end)
+
+	tool.Unequipped:Connect(function()
+		-- Plays from the character (in Workspace), so no Backpack warnings
+		playGlobalSound(plr, tool, "Unequip")
+	end)
+
+	tool.AncestryChanged:Connect(function()
+		if tool.Parent == nil then
+			hooked[tool] = nil
+		end
+	end)
+end
+
+local function scan(plr: Player, container: Instance)
+	for _, child in ipairs(container:GetChildren()) do
+		if child:IsA("Tool") then hookTool(plr, child) end
+	end
+	container.ChildAdded:Connect(function(child)
+		if child:IsA("Tool") then hookTool(plr, child) end
+	end)
+end
+
+Players.PlayerAdded:Connect(function(plr)
+	plr.CharacterAdded:Connect(function(char)
+		scan(plr, char)
+		scan(plr, plr:WaitForChild("Backpack"))
+	end)
+end)
+]]></ProtectedString>
+			<bool name="Disabled">false</bool>
+			<Content name="LinkedSource"><null></null></Content>
+			<token name="RunContext">0</token>
+			<string name="ScriptGuid">{CE031061-5550-44DC-BC9B-464A6B497049}</string>
+			<BinaryString name="AttributesSerialize"></BinaryString>
+			<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+			<bool name="DefinesCapabilities">false</bool>
+			<string name="Name">HoldFX_Server</string>
+			<int64 name="SourceAssetId">-1</int64>
+			<BinaryString name="Tags"></BinaryString>
+		</Properties>
+	</Item>
+	<Item class="LocalScript" referent="RBXB53DD1FFC7364254B59BD03C62317E9A">
+		<Properties>
+			<ProtectedString name="Source"><![CDATA[-- HoldFX_Client (StarterPlayerScripts)
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local SoundService = game:GetService("SoundService")
+local Debris = game:GetService("Debris")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local player = Players.LocalPlayer
+
+-- Require config (ReplicatedStorage/HoldFXConfig)
+local Config
+do
+	local ok, mod = pcall(function()
+		return require(ReplicatedStorage:WaitForChild("HoldFXConfig"))
+	end)
+	Config = ok and mod or { DefaultProfile = "Default", Profiles = {} }
+end
+
+-- Fallbacks (if profile missing)
+local DEFAULT_EQUIP_ANIM_ID = 103332231383271
+local DEFAULT_IDLE_ANIM_ID  = 97828014983723
+
+local FADE_IN = 0.08
+local FADE_OUT = 0.08
+
+local SOUND_COOLDOWN = 0.12 -- seconds
+
+local toolStates = {} :: {[Tool]: any}
+
+local function numFrom(v)
+	if typeof(v) == "number" then return v end
+	if typeof(v) == "string" then
+		local n = tonumber(v)
+		if n then return n end
+	end
+	return nil
+end
+
+local function boolFrom(v)
+	if typeof(v) == "boolean" then return v end
+	return nil
+end
+
+local function strFrom(v)
+	if typeof(v) == "string" then return v end
+	return nil
+end
+
+local function getProfile(tool: Tool)
+	local profName = strFrom(tool:GetAttribute("HoldProfile")) or Config.DefaultProfile
+	local profiles = Config.Profiles or {}
+	return profiles[profName] or profiles[Config.DefaultProfile] or {}
+end
+
+-- Optional per-tool overrides (still supported, but you can ignore these)
+local function getEquipAnimId(tool: Tool, profile)
+	return numFrom(tool:GetAttribute("HoldEquipAnimId")) or numFrom(profile.EquipAnimId) or DEFAULT_EQUIP_ANIM_ID
+end
+local function getIdleAnimId(tool: Tool, profile)
+	return numFrom(tool:GetAttribute("HoldIdleAnimId")) or numFrom(profile.IdleAnimId) or DEFAULT_IDLE_ANIM_ID
+end
+local function getEquipSpeed(tool: Tool, profile)
+	return numFrom(tool:GetAttribute("HoldEquipSpeed")) or numFrom(profile.EquipSpeed) or 1
+end
+local function getReverseUnequip(tool: Tool, profile)
+	local override = boolFrom(tool:GetAttribute("HoldReverseUnequip"))
+	if override ~= nil then return override end
+	return (profile.ReverseUnequip ~= false)
+end
+
+local function getAnimator(humanoid: Humanoid): Animator
+	local animator = humanoid:FindFirstChildOfClass("Animator")
+	if not animator then
+		animator = Instance.new("Animator")
+		animator.Parent = humanoid
+	end
+	return animator
+end
+
+local function loadTrack(animator: Animator, animId: number, looped: boolean): AnimationTrack
+	local anim = Instance.new("Animation")
+	anim.AnimationId = "rbxassetid://" .. tostring(animId)
+	local track = animator:LoadAnimation(anim)
+	track.Looped = looped
+	track.Priority = Enum.AnimationPriority.Action
+	return track
+end
+
+local function stopAndDestroy(track: AnimationTrack?)
+	if not track then return end
+	pcall(function() track:Stop(FADE_OUT) end)
+	pcall(function() track:Destroy() end)
+end
+
+local function cleanupTool(tool: Tool)
+	local st = toolStates[tool]
+	if not st then return end
+
+	if st.equipStoppedConn then st.equipStoppedConn:Disconnect() end
+	if st.ancestryConn then st.ancestryConn:Disconnect() end
+
+	if st.armAim then
+		if st.armAim.renderConn then st.armAim.renderConn:Disconnect() end
+		if st.armAim.leftShoulder then
+			st.armAim.leftShoulder.Transform = CFrame.new()
+		end
+		if st.armAim.rightShoulder then
+			st.armAim.rightShoulder.Transform = CFrame.new()
+		end
+	end
+
+	stopAndDestroy(st.equipTrack)
+	stopAndDestroy(st.idleTrack)
+
+	toolStates[tool] = nil
+end
+
+local function ensureTracks(tool: Tool, st)
+	local char = player.Character
+	if not char then return false end
+
+	local humanoid = char:FindFirstChildOfClass("Humanoid")
+	if not humanoid then return false end
+
+	-- Reload tracks if respawn/humanoid changed
+	if st.humanoid ~= humanoid then
+		stopAndDestroy(st.equipTrack); st.equipTrack = nil
+		stopAndDestroy(st.idleTrack); st.idleTrack = nil
+		st.humanoid = humanoid
+		st.animator = getAnimator(humanoid)
+		if st.armAim then
+			if st.armAim.leftShoulder then
+				st.armAim.leftShoulder.Transform = CFrame.new()
+			end
+			if st.armAim.rightShoulder then
+				st.armAim.rightShoulder.Transform = CFrame.new()
+			end
+			st.armAim = nil
+		end
+	end
+
+	local profile = getProfile(tool)
+	local equipId = getEquipAnimId(tool, profile)
+	local idleId  = getIdleAnimId(tool, profile)
+
+	if not st.equipTrack then
+		st.equipTrack = loadTrack(st.animator, equipId, false)
+	end
+	if not st.idleTrack then
+		st.idleTrack = loadTrack(st.animator, idleId, true)
+	end
+
+	return true
+end
+
+-- SoundScope from profile: "Local" / "Global" / "Both"
+local function shouldPlayLocal(profile)
+	local scope = tostring(profile.SoundScope or "Global")
+	return scope == "Local" or scope == "Both"
+end
+
+local function playLocalSound(tool: Tool, which: "Equip" | "Unequip", st)
+	local profile = getProfile(tool)
+	if not shouldPlayLocal(profile) then
+		return
+	end
+
+	-- cooldown (per tool)
+	local now = os.clock()
+	if st.lastSoundAt and (now - st.lastSoundAt) < SOUND_COOLDOWN then
+		return
+	end
+	st.lastSoundAt = now
+
+	local idNum = (which == "Equip") and numFrom(profile.EquipSoundId) or numFrom(profile.UnequipSoundId)
+	if not idNum then return end
+
+	local vol = numFrom(profile.Volume) or 0.7
+
+	local s = Instance.new("Sound")
+	s.Name = "HoldFXLocal_" .. which
+	s.SoundId = "rbxassetid://" .. tostring(idNum)
+	s.Volume = vol
+	s.Looped = false
+	s.Parent = SoundService -- local-only 2D
+	s:Play()
+
+	Debris:AddItem(s, 5)
+end
+
+local function setupArmAim(tool: Tool, st)
+	local profile = getProfile(tool)
+	if profile.ArmAimEnabled ~= true then return end
+
+	local char = player.Character
+	if not char then return end
+
+	local torso = char:FindFirstChild("Torso")
+	if not (torso and torso:IsA("BasePart")) then return end
+
+	local leftShoulder = torso:FindFirstChild("Left Shoulder")
+	local rightShoulder = torso:FindFirstChild("Right Shoulder")
+	if not (leftShoulder and rightShoulder) then return end
+	if not (leftShoulder:IsA("Motor6D") and rightShoulder:IsA("Motor6D")) then return end
+
+	local minAngle = numFrom(profile.ArmAimMinAngle) or -25
+	local maxAngle = numFrom(profile.ArmAimMaxAngle) or 35
+	local sensitivity = numFrom(profile.ArmAimSensitivity) or 0.35
+	local smoothing = numFrom(profile.ArmAimSmoothing) or 12
+
+	st.armAim = {
+		leftShoulder = leftShoulder,
+		rightShoulder = rightShoulder,
+		angle = 0,
+		target = 0,
+		minAngle = minAngle,
+		maxAngle = maxAngle,
+		sensitivity = sensitivity,
+		smoothing = smoothing,
+	}
+
+	st.armAim.renderConn = RunService.RenderStepped:Connect(function(dt)
+		if not st.equipped then return end
+		local delta = UserInputService:GetMouseDelta()
+		st.armAim.target = math.clamp(
+			st.armAim.target - (delta.Y * st.armAim.sensitivity),
+			st.armAim.minAngle,
+			st.armAim.maxAngle
+		)
+		local alpha = math.clamp(st.armAim.smoothing * dt, 0, 1)
+		st.armAim.angle = st.armAim.angle + (st.armAim.target - st.armAim.angle) * alpha
+		local rot = math.rad(st.armAim.angle)
+		st.armAim.leftShoulder.Transform = CFrame.Angles(rot, 0, 0)
+		st.armAim.rightShoulder.Transform = CFrame.Angles(rot, 0, 0)
+	end)
+end
+
+local function stopArmAim(st)
+	if not st.armAim then return end
+	if st.armAim.renderConn then st.armAim.renderConn:Disconnect() end
+	if st.armAim.leftShoulder then
+		st.armAim.leftShoulder.Transform = CFrame.new()
+	end
+	if st.armAim.rightShoulder then
+		st.armAim.rightShoulder.Transform = CFrame.new()
+	end
+	st.armAim = nil
+end
+
+local function playEquipThenIdle(tool: Tool, st)
+	if not ensureTracks(tool, st) then return end
+	if not st.equipTrack or not st.idleTrack then return end
+
+	local profile = getProfile(tool)
+	local speed = getEquipSpeed(tool, profile)
+
+	-- Stop current
+	if st.idleTrack.IsPlaying then st.idleTrack:Stop(FADE_OUT) end
+	if st.equipTrack.IsPlaying then st.equipTrack:Stop(FADE_OUT) end
+
+	-- Equip once
+	st.equipTrack.TimePosition = 0
+	st.equipTrack:Play(FADE_IN)
+	st.equipTrack:AdjustSpeed(speed)
+
+	if st.equipStoppedConn then st.equipStoppedConn:Disconnect() end
+	st.equipStoppedConn = st.equipTrack.Stopped:Connect(function()
+		if st.equipped and st.idleTrack and not st.idleTrack.IsPlaying then
+			st.idleTrack:Play(FADE_IN)
+		end
+	end)
+end
+
+local function playUnequipReverse(tool: Tool, st)
+	if not st.equipTrack then return end
+
+	local profile = getProfile(tool)
+	local speed = getEquipSpeed(tool, profile)
+
+	-- Try to reverse from the end
+	local len = st.equipTrack.Length
+	if len and len > 0 then
+		if st.equipTrack.IsPlaying then st.equipTrack:Stop(FADE_OUT) end
+		st.equipTrack.TimePosition = len
+		st.equipTrack:Play(FADE_IN)
+		st.equipTrack:AdjustSpeed(-math.abs(speed))
+	else
+		-- fallback: just stop it cleanly
+		if st.equipTrack.IsPlaying then st.equipTrack:Stop(FADE_OUT) end
+	end
+end
+
+local function hookTool(tool: Tool)
+	if toolStates[tool] then return end
+	if tool:GetAttribute("HoldFX") ~= true then return end
+
+	local st = {
+		equipped = false,
+		humanoid = nil,
+		animator = nil,
+		equipTrack = nil,
+		idleTrack = nil,
+		equipStoppedConn = nil,
+		ancestryConn = nil,
+		lastSoundAt = 0,
+		armAim = nil,
+	}
+	toolStates[tool] = st
+
+	tool.Equipped:Connect(function()
+		-- Only run for our own character
+		local char = player.Character
+		if not char or tool.Parent ~= char then return end
+
+		st.equipped = true
+
+		-- Local sound (if profile says Local/Both)
+		playLocalSound(tool, "Equip", st)
+
+		-- Anim
+		playEquipThenIdle(tool, st)
+
+		-- Arm aim (R6)
+		if not st.armAim then
+			setupArmAim(tool, st)
+		end
+	end)
+
+	tool.Unequipped:Connect(function()
+		st.equipped = false
+
+		-- Local sound (if profile says Local/Both)
+		playLocalSound(tool, "Unequip", st)
+
+		-- Stop idle right away
+		if st.idleTrack and st.idleTrack.IsPlaying then
+			st.idleTrack:Stop(FADE_OUT)
+		end
+
+		stopArmAim(st)
+
+		-- Reverse equip for unequip if enabled
+		local profile = getProfile(tool)
+		if getReverseUnequip(tool, profile) then
+			playUnequipReverse(tool, st)
+		else
+			if st.equipTrack and st.equipTrack.IsPlaying then
+				st.equipTrack:Stop(FADE_OUT)
+			end
+		end
+	end)
+
+	-- Cleanup when tool truly leaves our character/backpack (prevents stuck holds)
+	st.ancestryConn = tool.AncestryChanged:Connect(function()
+		local char = player.Character
+		local backpack = player:FindFirstChildOfClass("Backpack")
+
+		-- If it isn't in character OR backpack anymore, kill tracks
+		if char and backpack then
+			if not tool:IsDescendantOf(char) and not tool:IsDescendantOf(backpack) then
+				cleanupTool(tool)
+			end
+		else
+			cleanupTool(tool)
+		end
+	end)
+end
+
+local function scan(container: Instance)
+	for _, child in ipairs(container:GetChildren()) do
+		if child:IsA("Tool") then
+			hookTool(child)
+		end
+	end
+	container.ChildAdded:Connect(function(child)
+		if child:IsA("Tool") then
+			hookTool(child)
+		end
+	end)
+end
+
+-- Start
+local function start()
+	local backpack = player:WaitForChild("Backpack")
+	scan(backpack)
+
+	if player.Character then
+		scan(player.Character)
+	end
+	player.CharacterAdded:Connect(function(char)
+		scan(char)
+	end)
+end
+
+start()
+]]></ProtectedString>
+			<bool name="Disabled">false</bool>
+			<Content name="LinkedSource"><null></null></Content>
+			<token name="RunContext">0</token>
+			<string name="ScriptGuid">{7F4FB045-30DB-41FD-AC18-4C41F9DD1B4D}</string>
+			<BinaryString name="AttributesSerialize"></BinaryString>
+			<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+			<bool name="DefinesCapabilities">false</bool>
+			<string name="Name">HoldFX_Client</string>
+			<int64 name="SourceAssetId">-1</int64>
+			<BinaryString name="Tags"></BinaryString>
+		</Properties>
+	</Item>
+</roblox>
